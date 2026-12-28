@@ -10,6 +10,7 @@ import (
 
 	"github.com/shawnwang-cfa/institutional-prime-margin-engine/internal/domain"
 	"github.com/shawnwang-cfa/institutional-prime-margin-engine/internal/gatekeeper"
+	"github.com/shawnwang-cfa/institutional-prime-margin-engine/internal/netting"
 )
 
 // Server exposes the sharded pre-trade risk gatekeeper over HTTP/JSON.
@@ -37,6 +38,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /v1/prime/accounts", s.handleUpsertAccount)
 	s.mux.HandleFunc("GET /v1/prime/accounts/{id}/margin", s.handleGetMargin)
 	s.mux.HandleFunc("POST /v1/prime/pretrade-check", s.handlePreTradeCheck)
+	s.mux.HandleFunc("POST /v1/prime/netting/compress", s.handleNettingCompress)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -125,6 +127,28 @@ func (s *Server) handlePreTradeCheck(w http.ResponseWriter, r *http.Request) {
 		code = http.StatusUnprocessableEntity
 	}
 	writeJSON(w, code, decision)
+}
+
+func (s *Server) handleNettingCompress(w http.ResponseWriter, r *http.Request) {
+	raw, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var req struct {
+		Asset       string               `json:"asset"`
+		Obligations []netting.Obligation `json:"obligations"`
+	}
+	if err := json.Unmarshal(raw, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid netting JSON payload")
+		return
+	}
+	rep, err := netting.Compress(req.Asset, req.Obligations)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
 }
 
 func readBody(r *http.Request) ([]byte, error) {
