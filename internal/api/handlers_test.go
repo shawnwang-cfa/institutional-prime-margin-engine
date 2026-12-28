@@ -57,6 +57,20 @@ func TestPrimeRESTLifecycle(t *testing.T) {
 		!bytes.Contains(recM.Body.Bytes(), []byte("prime_pretrade_rejected_total 1")) {
 		t.Fatalf("unexpected metrics output: %s", recM.Body.String())
 	}
+
+	// 7. Verify multilateral netting compression endpoint
+	recN := doJSON(t, h, http.MethodPost, "/v1/prime/netting/compress", map[string]any{
+		"asset": "RLUSD",
+		"obligations": []map[string]any{
+			{"from": "A", "to": "B", "asset": "RLUSD", "amount_micros": fixed.USD(10_000)},
+			{"from": "B", "to": "C", "asset": "RLUSD", "amount_micros": fixed.USD(10_000)},
+			{"from": "C", "to": "A", "asset": "RLUSD", "amount_micros": fixed.USD(10_000)},
+		},
+	}, http.StatusOK)
+	if !bytes.Contains(recN.Body.Bytes(), []byte(`"conservation_verified":true`)) ||
+		!bytes.Contains(recN.Body.Bytes(), []byte(`"volume_compression_bps":10000`)) {
+		t.Fatalf("unexpected netting response: %s", recN.Body.String())
+	}
 }
 
 func doJSON(t *testing.T, h http.Handler, method, path string, body any, wantCode int) *httptest.ResponseRecorder {
